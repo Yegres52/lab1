@@ -60,7 +60,7 @@ def find_bad_teeth(binary: np.ndarray) -> tuple[np.ndarray, ...]:
     markers = np.zeros_like(binary)
     for angle in range(0, 180, 15):
         opened = cv2.morphologyEx(
-            gaps, cv2.MORPH_OPEN, directional_kernel(11, angle)
+            gaps, cv2.MORPH_OPEN, directional_kernel(10, angle)
         )
         markers = cv2.bitwise_or(markers, opened)
 
@@ -70,21 +70,14 @@ def find_bad_teeth(binary: np.ndarray) -> tuple[np.ndarray, ...]:
 
 def save_image(path: Path, image: np.ndarray) -> None:
     extension = path.suffix.lower()
-    success, encoded = cv2.imencode(extension, image)
-    if not success:
-        raise OSError(f"Не удалось сохранить изображение: {path}")
+    _, encoded = cv2.imencode(extension, image)
     encoded.tofile(str(path))
 
 
 def main() -> None:
     source = Path(sys.argv[1]) if len(sys.argv) > 1 else BASE_DIR / "Шестеренки.png"
     output = Path(sys.argv[2]) if len(sys.argv) > 2 else BASE_DIR / "output_lab3"
-    if not source.is_file():
-        raise FileNotFoundError(f"Изображение не найдено: {source}")
-
     gray = cv2.imdecode(np.fromfile(str(source), dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
-    if gray is None:
-        raise ValueError(f"Не удалось прочитать изображение: {source}")
     _, binary = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY)
     solid, core, expected, gaps, defects = find_bad_teeth(binary)
 

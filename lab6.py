@@ -44,20 +44,14 @@ def largest_rectangle(mask):
 def main():
     paths = sorted(INPUT.glob("Panaram*.jpg"),
                    key=lambda p: int(p.stem.removeprefix("Panaram")))
-    if not 3 <= len(paths) <= 5:
-        raise ValueError("Нужно 3–5 кадров Panaram1.jpg, Panaram2.jpg, ...")
     photos = [cv2.imread(str(path)) for path in paths]
-    if any(photo is None for photo in photos):
-        raise ValueError("Не удалось прочитать один из кадров")
     OUTPUT.mkdir(exist_ok=True)
     images, masks = zip(*(cylindrical(photo) for photo in photos))
 
     sift = cv2.SIFT_create(nfeatures=5000)
     features = [sift.detectAndCompute(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), mask)
                 for image, mask in zip(images, masks)]
-    for i, (image, (points, desc)) in enumerate(zip(images, features), 1):
-        if desc is None:
-            raise ValueError(f"Нет ключевых точек в кадре {i}")
+    for i, (image, (points, _)) in enumerate(zip(images, features), 1):
         cv2.imwrite(str(OUTPUT / f"keypoints_{i}.jpg"), cv2.drawKeypoints(image, points, None))
 
     cumulative = [np.eye(3)]  # H'(0,i) = H(0,1) @ ... @ H(i-1,i).
@@ -68,13 +62,9 @@ def main():
         kp1, des1 = features[i + 1]
         good = [a for a, b in matcher.knnMatch(des1, des0, k=2)
                 if a.distance < LOWE_RATIO * b.distance]
-        if len(good) < 4:
-            raise ValueError(f"Мало совпадений между кадрами {i + 1} и {i + 2}")
         src = np.float32([kp1[m.queryIdx].pt for m in good]).reshape(-1, 1, 2)
         dst = np.float32([kp0[m.trainIdx].pt for m in good]).reshape(-1, 1, 2)
         H, inliers = cv2.findHomography(src, dst, cv2.RANSAC, 4.0)
-        if H is None or int(inliers.sum()) < 20:
-            raise ValueError(f"Не найдена надёжная гомография для пары {i + 1}–{i + 2}")
         cumulative.append(cumulative[-1] @ H)
         selected = [m for m, keep in zip(good, inliers.ravel()) if keep][:70]
         preview = cv2.drawMatches(images[i + 1], kp1, images[i], kp0, selected, None)

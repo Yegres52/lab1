@@ -42,8 +42,6 @@ def hierarchical_thresholds(gray):
 
 
 def main():
-    if not 2 <= LEVELS <= 256 or TILE < 1:
-        raise ValueError("LEVELS: 2–256; TILE: положительное число")
     OUT.mkdir(exist_ok=True)
     with Image.open(IMAGE) as image:
         color = np.asarray(image.convert("RGB"))
@@ -69,6 +67,7 @@ def main():
     # 3.3. Иерархические пороги задают классы яркости для квантования.
     thresholds = hierarchical_thresholds(gray)
     classes = np.digitize(gray, thresholds, right=True)
+    class_map = np.rint(classes * 255 / len(thresholds)).astype(np.uint8)
     counts = np.bincount(classes.ravel(), minlength=len(thresholds) + 1)
     sums = np.bincount(classes.ravel(), weights=gray.ravel(), minlength=len(counts))
     means = np.rint(sums / counts).astype(np.uint8)
@@ -81,6 +80,7 @@ def main():
         "03_otsu_global.png": global_binary,
         "04_otsu_local.png": local_binary,
         "05_local_threshold_map.png": local_map,
+        "06_otsu_hierarchical_classes.png": class_map,
         "06_otsu_hierarchical_quantization.png": hierarchical,
     }
     for name, result in results.items():

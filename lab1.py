@@ -1,10 +1,14 @@
 from pathlib import Path
 
+import cv2
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
 
-OUT = Path("output")
+ROOT = Path(__file__).resolve().parent
+PHOTO = ROOT / "Снимок экрана — 2026-10-08 в 14.01.34.png"
+VIDEO = ROOT / "lab1_video.mp4"
+OUT = ROOT / "output"
 OUT.mkdir(exist_ok=True)
 
 
@@ -21,27 +25,37 @@ def gray_average(rgb):
     return (rgb[:, :, 0] + rgb[:, :, 1] + rgb[:, :, 2]) / 3
 
 
-# 1-3. Image processing
-image_path = next(path for path in Path(".").iterdir() if path.suffix.lower() in [".png", ".jpg", ".jpeg"])
-rgb = np.array(Image.open(image_path).convert("RGB"), dtype=np.float32)
+# 1–3. Два способа получения полутонового изображения из фотографии.
+photo = Image.open(PHOTO).convert("RGB")
+rgb = np.array(photo, dtype=np.float32)
 
 gray1 = gray_weighted(rgb)
 gray2 = gray_average(rgb)
 diff = np.abs(gray1 - gray2)
+diff_display = diff * (255 / diff.max())
 
+photo.save(OUT / "source_image.png")
 save_gray(gray1, "gray_weighted.png")
 save_gray(gray2, "gray_average.png")
-save_gray(diff, "gray_difference.png")
+save_gray(diff, "gray_difference_raw.png")
+save_gray(diff_display, "gray_difference.png")
 
 
-# 4. Simple video fragment imitation: generate frames and compare neighbors
+# 4. Берём 30 кадров из видео; их разность показывает движение.
+capture = cv2.VideoCapture(str(VIDEO))
+frame_count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
+fps = capture.get(cv2.CAP_PROP_FPS)
+selected = set(np.linspace(0, frame_count - 1, 30, dtype=int))
 frames = []
-for i in range(30):
-    frame = Image.new("RGB", (320, 180), "black")
-    draw = ImageDraw.Draw(frame)
-    draw.rectangle((30, 30, 290, 150), outline="gray", width=2)
-    draw.ellipse((20 + i * 8, 70, 60 + i * 8, 110), fill="white")
-    frames.append(frame)
+for index in range(frame_count):
+    ok, bgr = capture.read()
+    if not ok:
+        break
+    if index in selected:
+        rgb_frame = cv2.cvtColor(cv2.resize(bgr, (360, 640)), cv2.COLOR_BGR2RGB)
+        frames.append(Image.fromarray(rgb_frame))
+capture.release()
+frames[0].save(OUT / "source_frame.png")
 
 gray_frames = []
 diff_frames = []
@@ -57,7 +71,10 @@ for i, frame in enumerate(frames):
         diff_frames.append(Image.fromarray(frame_diff.astype(np.uint8), "L"))
         save_gray(frame_diff, f"frame_diff_{i - 1:02d}_{i:02d}.png")
 
-frames[0].save(OUT / "source_fragment.gif", save_all=True, append_images=frames[1:], duration=80, loop=0)
-diff_frames[0].save(OUT / "motion_difference.gif", save_all=True, append_images=diff_frames[1:], duration=80, loop=0)
+duration = int(1000 * (frame_count - 1) / (len(frames) - 1) / fps)
+frames[0].save(OUT / "source_fragment.gif", save_all=True,
+               append_images=frames[1:], duration=duration, loop=0)
+diff_frames[0].save(OUT / "motion_difference.gif", save_all=True,
+                    append_images=diff_frames[1:], duration=duration, loop=0)
 
 print(f"Done. Results are in: {OUT}")

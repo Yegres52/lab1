@@ -1,5 +1,6 @@
 /Fig0343(a)(skeleton_orig).jpg
 /__pycache__
+**/__pycache__/
 /data_lab7/
 /input_lab6/
 /lab1_video.mp4
@@ -14,3 +15,6 @@
 /.DS_Store
 /Снимок экрана — 2026-10-08 в 14.01.34.png
 /Шестеренки.png
+/lab8/data/
+/lab8/artifacts/
+/.venv-lab8/

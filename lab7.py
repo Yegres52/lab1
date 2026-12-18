@@ -18,33 +18,25 @@ from torchvision import datasets, transforms
 
 
 DATA, OUT = ROOT / "data_lab7", ROOT / "output_lab7"
-EPOCHS, BATCH_SIZE, LEARNING_RATE = 8, 256, 0.001
+EPOCHS, BATCH_SIZE, LEARNING_RATE = 10, 256, 0.001
 
 
-class FullyConnected(nn.Module):
+class FullyConnected(nn.Sequential):
     def __init__(self):
-        super().__init__()
-        self.layers = nn.Sequential(
+        super().__init__(
             nn.Flatten(), nn.Linear(784, 32), nn.ReLU(), nn.Linear(32, 10)
         )
 
-    def forward(self, x):
-        return self.layers(x)
 
-
-class Convolutional(nn.Module):
+class Convolutional(nn.Sequential):
     def __init__(self, dropout=0.0):
-        super().__init__()
-        self.features = nn.Sequential(
+        super().__init__(
             nn.Conv2d(1, 16, 3, stride=2, padding=1), nn.BatchNorm2d(16), nn.ReLU(),
             nn.Conv2d(16, 32, 3, stride=2, padding=6, dilation=6),
             nn.BatchNorm2d(32), nn.ReLU(),
             nn.AdaptiveAvgPool2d((1, 1)), nn.Flatten(), nn.Dropout(dropout),
             nn.Linear(32, 10),
         )
-
-    def forward(self, x):
-        return self.features(x)
 
 
 def run_epoch(model, loader, device, optimizer=None):
@@ -67,43 +59,28 @@ def run_epoch(model, loader, device, optimizer=None):
     return {"loss": loss_sum / total, "accuracy": correct / total}
 
 
-def save_samples(dataset):
-    fig, axes = plt.subplots(2, 5, figsize=(9, 4))
-    for i, ax in enumerate(axes.flat):
-        ax.imshow(dataset.data[i].numpy(), cmap="gray")
-        ax.set_title(f"Метка: {int(dataset.targets[i])}")
-        ax.axis("off")
-    fig.tight_layout()
-    fig.savefig(OUT / "mnist_samples.png", dpi=150)
-    plt.close(fig)
-
-
 def save_curves(history):
-    epochs = range(1, EPOCHS + 1)
-    for metric, title, ylabel, filename in (
-        ("loss", "Ошибка по эпохам", "Ошибка", "loss_curves.png"),
-        ("accuracy", "Точность по эпохам", "Точность", "accuracy_curves.png"),
-    ):
+    for metric, title in (("loss", "Ошибка"), ("accuracy", "Точность")):
         fig, ax = plt.subplots(figsize=(8, 5))
-        for name, scores in history.items():
-            ax.plot(epochs, [item[metric] for item in scores["train"]], label=f"{name}: обучение")
-            ax.plot(epochs, [item[metric] for item in scores["validation"]],
-                    "--", label=f"{name}: валидация")
-        ax.set(xlabel="Эпоха", ylabel=ylabel, title=title)
-        ax.set_xticks(list(epochs))
+        for i, (name, scores) in enumerate(history.items()):
+            for stage, style in (("train", "-"), ("validation", "--")):
+                ax.plot(range(1, EPOCHS + 1),
+                        [item[metric] for item in scores[stage]], style,
+                        color=f"C{i}", label=f"{name}: {stage}")
+        ax.set(xlabel="Эпоха", ylabel=title, title=f"{title} по эпохам")
         ax.grid(alpha=0.3)
         ax.legend()
         fig.tight_layout()
-        fig.savefig(OUT / filename, dpi=150)
+        fig.savefig(OUT / f"{metric}_curves.png", dpi=150)
         plt.close(fig)
 
 
 def main():
     torch.manual_seed(42)
     OUT.mkdir(exist_ok=True)
-    transform = transforms.Compose([
+    transform = transforms.Compose((
         transforms.ToTensor(), transforms.Normalize((0.1307,), (0.3081,))
-    ])
+    ))
     full_train = datasets.MNIST(DATA, train=True, download=True, transform=transform)
     test = datasets.MNIST(DATA, train=False, download=True, transform=transform)
     train, validation = random_split(full_train, [50_000, 10_000],
@@ -118,7 +95,14 @@ def main():
     print(f"Изображение: {tuple(image.shape)}, тип {image.dtype}, каналов {image.shape[0]}")
     print(f"Сырая матрица: {tuple(full_train.data[0].shape)}, тип {full_train.data.dtype}")
     print("784 = 28×28 пикселей; 10 = количество классов цифр (0–9)")
-    save_samples(full_train)
+    fig, axes = plt.subplots(2, 5, figsize=(9, 4))
+    for i, ax in enumerate(axes.flat):
+        ax.imshow(full_train.data[i], cmap="gray")
+        ax.set_title(f"Метка: {int(full_train.targets[i])}")
+        ax.axis("off")
+    fig.tight_layout()
+    fig.savefig(OUT / "mnist_samples.png", dpi=150)
+    plt.close(fig)
 
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     print(f"Устройство: {device}")
